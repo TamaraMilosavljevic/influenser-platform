@@ -1,47 +1,28 @@
-import { Card, CardContent, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import HourglassIcon from "../assets/icons/hourglass-triangle.svg";
 import SignIn from "@/components/SignIn";
 import Register from "@/components/Register";
-import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useAuthStore } from "@/auth/authStore";
-import type { User } from "@/auth/auth.types";
+import { Route } from "@/routes/auth";
 
 const AuthTabsCard: React.FC = () => {
-  const [tab, setTab] = useState<"signin" | "register">("signin");
+
   const navigate = useNavigate();
+  const { tab: searchTab } = Route.useSearch();
 
-  const login = useAuthStore((s) => s.login);
-  const loginAsGuest = useAuthStore((s) => s.loginAsGuest);
+  const tab = (searchTab ?? "signin") as "signin" | "register";
 
-  const handleLogin = async ({
-    fullname,
-    username,
-    email,
-  }: {
-    fullname?: string;
-    username?: string;
-    email?: string;
-  }) => {
-    const user: User = {
-      fullname: fullname || "User",
-      email: email || "user@local",
-      username: username || "username",
-      role: "user",
-    };
-
-    login(user, "token");
-    localStorage.setItem(
-      "auth",
-      JSON.stringify({ isAuthenticated: true, user })
-    );
-    navigate({ to: "/influensers" });
+  const setTab = (next: "signin" | "register") => {
+    navigate({
+      to: "/auth",
+      search: (prev) => ({ ...prev, tab: next }),
+      replace: true,
+    });
   };
 
   const handleGuest = async () => {
-    loginAsGuest();
-    navigate({ to: "/" });
+    navigate({ to: "/guest" });
   };
 
   return (
@@ -53,9 +34,6 @@ const AuthTabsCard: React.FC = () => {
           </div>
           <div className="flex flex-col w-full max-w-xs rounded-3xl px-5 border border-white/10 items-center justify-center">
             <CardTitle className="text-xl">Design in progress</CardTitle>
-            <CardContent className="flex flex-1 items-center justify-center text-sm lowercase text-primary sm:text-wrap">
-              Ovde bi trebalo da dođe neki kreirani baner
-            </CardContent>
           </div>
         </Card>
       </div>
@@ -81,7 +59,7 @@ const AuthTabsCard: React.FC = () => {
                     transition-all duration-200
                   "
             >
-              Prijava
+              Sign In
             </TabsTrigger>
 
             <TabsTrigger
@@ -99,7 +77,7 @@ const AuthTabsCard: React.FC = () => {
                     transition-all duration-200
                   "
             >
-              Registracija
+              Register
             </TabsTrigger>
           </TabsList>
 
@@ -118,7 +96,6 @@ const AuthTabsCard: React.FC = () => {
                   "
             >
               <SignIn
-                onLogin={handleLogin}
                 onGuest={handleGuest}
                 onSwitchToSignUp={() => setTab("register")}
               />
@@ -136,7 +113,9 @@ const AuthTabsCard: React.FC = () => {
                     transition-all duration-200
                   "
             >
-              <Register onSwitchToSignIn={() => setTab("signin")} />
+              <Register 
+                onSwitchToSignIn={() => setTab("signin")}
+              />
             </TabsContent>
           </div>
         </Tabs>

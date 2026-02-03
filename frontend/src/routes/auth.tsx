@@ -1,15 +1,20 @@
 // routes/auth.tsx
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useAuthStore } from "@/auth/authStore";
+import { authStore } from "@/auth/authStore";
 import AuthTabs from "@/pages/AuthTabsCard";
+import z from "zod";
 
 export const Route = createFileRoute("/auth")({
+  
+  validateSearch: z.object({
+    tab: z.enum(["signin", "register"]).optional(),
+  }),
+  
   beforeLoad: () => {
-    const { hasHydrated, isAuthenticated, user } = useAuthStore.getState();
 
-    if (!hasHydrated) return;
+    const { accessToken, accessTokenData } = authStore.getState();
 
-    if (isAuthenticated && user?.role !== "guest") {
+    if (accessToken !== undefined && accessTokenData?.role !== "GUEST") {
       throw redirect({ to: "/influensers" });
     }
   },

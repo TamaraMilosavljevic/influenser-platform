@@ -10,17 +10,19 @@ import {
 import { Field, FieldGroup } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Separator } from "@radix-ui/react-separator";
-import type { User } from "@/auth/auth.types";
-import { useAuthStore } from "@/auth/authStore";
-import type { SignInProps } from "./signin.types";
+// import { Separator } from "@radix-ui/react-separator";
+import { getActions } from "@/auth/authStore";
+import type { SignInProps } from "../types/signin.types";
 import { useNavigate } from "@tanstack/react-router";
 import FormField from "./FormField";
+import { loginApi } from "@/services/authService";
+import type { LoginPayload } from "@/types/auth.types";
+import { useState } from "react";
 
 const passwordSchema = z
   .string()
   .min(8, { message: "Password must be at least 8 characters long." })
-  .max(32, { message: "Password must be a maximum of 32 characters long." })
+  .max(32, { message: "Password can be at most 32 characters long." })
   .refine((password) => /[A-Z]/.test(password), {
     message: "Password must contain at least one uppercase letter.",
   })
@@ -35,50 +37,55 @@ const passwordSchema = z
   });
 
 const signInSchema = z.object({
-  username: z
-    .string()
-    .min(5, "Username must be at least 5 characters.")
-    .max(12, "Username title must be at most 32 characters."),
+  email: z
+    .email({ message: "Please enter a valid email address." })
+    .min(5, "Email must be at least 5 characters long.")
+    .max(32, "Email can be at most 32 characters long."),
   password: passwordSchema,
   rememberMe: z.boolean(),
 });
 
+const { setAccessToken } = getActions();
+
 const SignIn: React.FC<SignInProps> = ({ onSwitchToSignUp, onGuest }) => {
-  const login = useAuthStore((s) => s.login);
+  const [authError, setAuthError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const handleSubmit = async ({
     value,
   }: {
     value: {
-      username: string;
+      email: string;
       password: string;
       rememberMe: boolean;
     };
   }) => {
-    const { username, password } = value;
+    setAuthError(null);
 
-    const user: User = {
-      fullname: "User",
-      email: "user@local",
-      username: username || "username",
-      headline: "Login",
-      role: "user",
-      password,
-    };
+    try {
+      const user: LoginPayload = {
+        email: value.email,
+        password: value.password,
+      };
 
-    login(user, "token");
+      const response = await loginApi(user);
 
-    localStorage.setItem(
-      "auth",
-      JSON.stringify({ isAuthenticated: true, user })
-    );
-    navigate({ to: "/profile" });
+      setAccessToken(response.access_token);
+      navigate({ to: "/profile" });
+    } catch (err: any) {
+      const status = err?.status;
+
+      if (status === 401 || status === 403) {
+        setAuthError("Incorrect email or password.");
+      } else {
+        setAuthError("An error occurred. Please try again.");
+      }
+    }
   };
 
   const form = useForm({
     defaultValues: {
-      username: "",
+      email: "",
       password: "",
       rememberMe: false,
     },
@@ -89,22 +96,21 @@ const SignIn: React.FC<SignInProps> = ({ onSwitchToSignUp, onGuest }) => {
   });
 
   const formFieldsArr: Array<{
-    name: "password" | "username";
+    name: "password" | "email";
     icon: string;
     placeholder: string;
     type: string;
   }> = [
     {
-      name: "username",
+      name: "email",
       icon: "alternate_email",
-      placeholder: "Broj telefona, e-mail ili korisnicko ime",
+      placeholder: "E-mail",
       type: "text",
     },
-
     {
       name: "password",
       icon: "lock",
-      placeholder: "Lozinka",
+      placeholder: "Password",
       type: "password",
     },
   ];
@@ -119,7 +125,6 @@ const SignIn: React.FC<SignInProps> = ({ onSwitchToSignUp, onGuest }) => {
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              e.stopPropagation();
               form.handleSubmit();
             }}
           >
@@ -146,6 +151,13 @@ const SignIn: React.FC<SignInProps> = ({ onSwitchToSignUp, onGuest }) => {
                 />
               ))}
             </FieldGroup>
+
+            {authError && (
+              <Label className="block rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {authError}
+              </Label>
+            )}
+
             <FieldGroup className="flex flex-col md:flex-row justify-between items-baseline py-5">
               <form.Field name="rememberMe">
                 {(field) => (
@@ -155,71 +167,65 @@ const SignIn: React.FC<SignInProps> = ({ onSwitchToSignUp, onGuest }) => {
                       checked={field.state.value ?? false}
                       onCheckedChange={(val) => field.handleChange(!!val)}
                     />
-                    <Label htmlFor="rememberMe">Zapamti me</Label>
+                    <Label htmlFor="rememberMe">Remember me</Label>
                   </div>
                 )}
               </form.Field>
-              <p className="mt-4 text-sm">
+
+              {/* <p className="mt-4 text-sm">
                 <Button
                   type="button"
                   variant="link"
                   className="h-auto text-primary font-normal underline"
                 >
-                  Zaboravili ste lozinku?
+                  Forgot your password?
                 </Button>
-              </p>
+              </p> */}
             </FieldGroup>
+
             <Field orientation="horizontal">
               <Button type="submit" className="outline-none w-full" size="lg">
-                Prijavite se
+                Sign in
               </Button>
             </Field>
           </form>
         </CardContent>
+
         <CardFooter>
           <div className="flex flex-col w-full gap-6 justify-center items-center">
             <Field className="flex flex-row flex-1 gap-8 justify-center items-center">
-              <Separator
+              {/* <Separator
                 orientation="horizontal"
                 decorative
                 className="w-100% border border-background my-4"
               />
               <p className="flex flex-row flex-1 text-primary/80 font-medium justify-center items-center">
-                ILI
+                OR
               </p>
               <Separator
                 orientation="horizontal"
                 decorative
                 className="w-100% border border-background my-4"
-              />
+              /> */}
             </Field>
-            {/*feat-146-temporarily removing third party sign ins*/}
-            {/* <Field className="max-w-max flex flex-col gap-2.5 py-5 justify-center items-center">
-              <Button variant="default" size="sm">
-                <img src={google} />
-                <span className="font-light">Prijavite se uz Google </span>
-              </Button>
-              <Button variant="default" size="sm">
-                <img src={apple} />
-                <span className="font-light">Prijavite se uz Apple </span>
-              </Button>
-            </Field> */}
+
             <Field
               className="flex flex-row flex-1 justify-center items-center gap-2"
               orientation="horizontal"
             >
               <p className="mt-4 text-sm text-primary">
-                Nemate nalog?
+                Don’t have an account?
                 <Button
                   type="button"
                   variant="link"
                   className="h-auto pl-2 align-baseline text-primary font-extrabold underline"
                   onClick={onSwitchToSignUp}
                 >
-                  Kreirajte nalog
+                  Create one
                 </Button>
               </p>
             </Field>
+
             <p className="flex flex-row justify-center items-center mt-4 text-sm">
               <Button
                 type="button"
@@ -227,7 +233,7 @@ const SignIn: React.FC<SignInProps> = ({ onSwitchToSignUp, onGuest }) => {
                 onClick={onGuest}
                 className="h-auto pl-2 align-baseline text-primary font-extrabold"
               >
-                Nastavi kao gost
+                Continue as guest
               </Button>
             </p>
           </div>
@@ -236,4 +242,5 @@ const SignIn: React.FC<SignInProps> = ({ onSwitchToSignUp, onGuest }) => {
     </div>
   );
 };
+
 export default SignIn;

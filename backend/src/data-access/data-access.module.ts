@@ -6,7 +6,8 @@ import { BACKBLAZE } from "./bucket/consts";
 import { BackBlazeService } from "./bucket/backblaze.service";
 import { PostRepository } from "./post.repository";
 import { BusinessRepository } from "./businesses.repository";
-
+import { DataRepository } from "./data.repository";
+import { CommentsRepository } from "./comments.repository";
 
 @Module({
   providers: [
@@ -14,12 +15,22 @@ import { BusinessRepository } from "./businesses.repository";
     InfluencersRepository,
     UsersRepository,
     BusinessRepository,
+    DataRepository,
     PostRepository,
+    CommentsRepository,
     {
       provide: BACKBLAZE,
       useClass: BackBlazeService,
     },
   ],
-  exports: [BACKBLAZE, InfluencersRepository, UsersRepository, PostRepository, BusinessRepository],
+  exports: [
+    BACKBLAZE,
+    InfluencersRepository,
+    UsersRepository,
+    PostRepository,
+    BusinessRepository,
+    DataRepository,
+    CommentsRepository,
+  ],
 })
 export class DataAccessModule {}

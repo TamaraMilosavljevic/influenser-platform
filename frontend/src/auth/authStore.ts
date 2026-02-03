@@ -1,101 +1,133 @@
-import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
-import type { User, AuthState } from "./auth.types";
+import { createStore } from "zustand/vanilla";
+import { devtools } from "zustand/middleware";
+import { z } from "zod";
+import { jwtDecode } from "jwt-decode";
+import { useStoreWithEqualityFn } from "zustand/traditional";
+import { CookieService } from "@/services/cookieService";
+import type { AppRole } from "@/types/auth.types";
 
-const useAuthStore = create<AuthState>()(
-  persist(
+const ACCESS_TOKEN_KEY = "accessToken";
+const RoleSchema = z.enum(["BUSINESS", "INFLUENCER", "GUEST"]);
+
+const TokenDataSchema = z.object({
+  email: z.string(),
+  role: RoleSchema,
+  sub: z.number(),
+});
+
+type TokenData = z.infer<typeof TokenDataSchema> & { role: AppRole };
+
+type AuthStore = {
+  accessToken: string | undefined;
+  accessTokenData: TokenData | undefined;
+  isRegistered: boolean;
+
+  actions: {
+    setAccessToken: (accessToken: string | undefined) => void;
+    setIsRegistered: () => void;
+    setIsUnregistered: () => void;
+    init: () => void;
+    clearTokens: () => void;
+  };
+};
+
+export const decodeAccessToken = (accessToken: string) =>
+  TokenDataSchema.parse(jwtDecode<TokenData>(accessToken));
+
+export const authStore = createStore<AuthStore>()(
+  devtools(
     (set, get) => ({
-      user: null,
-      token: null,
-
-      isAuthenticated: false,
-      isLoading: true,
+      accessToken: undefined,
+      accessTokenData: undefined,
       isRegistered: false,
 
-      hasHydrated: false,
-      setHasHydrated: (v) => set({ hasHydrated: v }),
+      actions: {
+        setAccessToken: (accessToken: string | undefined) => {
+          console.log("Setting access token in auth store:", accessToken);
 
-      setIsAuthenticated: (v: boolean) => set({ isAuthenticated: v }),
+          if (accessToken) {
+            CookieService.set(ACCESS_TOKEN_KEY, accessToken);
+          }
 
-      setToken: (token: string | null) =>
-        set({
-          token,
-          isAuthenticated: Boolean(token),
-        }),
+          const accessTokenData = (() => {
+            try {
+              return accessToken ? decodeAccessToken(accessToken) : undefined;
+            } catch (error) {
+              console.error(error);
+              return undefined;
+            }
+          })();
 
-      getToken: () => get().token,
+          set({ accessToken, accessTokenData });
+        },
 
-      setIsLoading: (isLoading: boolean) => set({ isLoading }),
-      setIsRegistered: (isRegistered: boolean) => set({ isRegistered }),
+        setIsRegistered: () => {
+          set({ isRegistered: true });
+        },
 
-      setUser: (user: User | null) => set({ user }),
+        setIsUnregistered: () => {
+          set({ isRegistered: false });
+        },
 
-      login: (user: User, token: string) =>
-        set({
-          user,
-          token,
-          isAuthenticated: true,
-          isLoading: false,
-          isRegistered: true,
-        }),
+        init: () => {
+          const { setAccessToken } = get().actions;
+          setAccessToken(CookieService.get(ACCESS_TOKEN_KEY));
+        },
 
-      logout: () => {
-        set({
-          user: null,
-          token: null,
-          isAuthenticated: false,
-          isLoading: false,
-          isRegistered: false,
-        });
+        clearTokens: () => {
+          CookieService.remove(ACCESS_TOKEN_KEY);
+
+          console.log("Clearing tokens from auth store");
+          set({
+            accessToken: undefined,
+            accessTokenData: undefined,
+          });
+        },
       },
-
-      loginAsGuest: () =>
-        set({
-          user: {
-            fullname: "Guest",
-            email: "guest@local",
-            username: "guest",
-            headline: "Browsing as guest",
-            role: "guest",
-          },
-          token: "guest-token",
-          isAuthenticated: true,
-          isLoading: false,
-        }),
     }),
     {
-      name: "auth-storage",
-      storage: createJSONStorage(() => localStorage),
-
-      partialize: (state) => ({
-        user: state.user,
-        token: state.token,
-      }),
-
-      onRehydrateStorage: () => (state, error) => {
-        if (error) {
-          state?.setIsLoading(false);
-          state?.setHasHydrated(true);
-          state?.setIsRegistered(false);
-          return;
-        }
-
-        // IMPORTANT: recompute derived fields from persisted data
-        const token = state?.token ?? null;
-        state?.setToken(token); // sets isAuthenticated based on token
-
-        state?.setIsLoading(false);
-        state?.setHasHydrated(true);
-      },
-    }
-  )
+      name: "auth-store",
+      enabled: !import.meta.env.PROD,
+    },
+  ),
 );
 
-export { useAuthStore, type User, type AuthState };
+export type ExtractState<S> = S extends {
+  getState: () => infer T;
+}
+  ? T
+  : never;
 
-export const getAuthSnapshot = () => {
-  const { user, token, isAuthenticated, hasHydrated, isLoading } =
-    useAuthStore.getState();
+// Selectors
+const accessTokenSelector = (state: ExtractState<typeof authStore>) =>
+  state.accessToken;
+const accessTokenDataSelector = (state: ExtractState<typeof authStore>) =>
+  state.accessTokenData;
+const actionsSelector = (state: ExtractState<typeof authStore>) =>
+  state.actions;
+const isRegisteredSelector = (state: ExtractState<typeof authStore>) =>
+  state.isRegistered;
 
-  return { user, token, isAuthenticated, hasHydrated, isLoading };
-};
+// getters
+export const getAccessToken = () => accessTokenSelector(authStore.getState());
+export const getAccessTokenData = () =>
+  accessTokenDataSelector(authStore.getState());
+export const getActions = () => actionsSelector(authStore.getState());
+export const getIsRegistered = () => isRegisteredSelector(authStore.getState());
+export const getUserIdFromToken = () => {
+  const tokenData = getAccessTokenData();
+  return tokenData ? tokenData.sub : undefined;
+}
+
+export function useAuthStore<U>(
+  selector: (s: ExtractState<typeof authStore>) => U,
+  equalityFn?: (a: U, b: U) => boolean,
+) {
+  return useStoreWithEqualityFn(authStore, selector, equalityFn);
+}
+
+// Hooks
+export const useAccessToken = () => useAuthStore(accessTokenSelector);
+export const useAccessTokenData = () => useAuthStore(accessTokenDataSelector);
+export const useActions = () => useAuthStore(actionsSelector);
+export const useIsRegistered = () => useAuthStore(isRegisteredSelector);
